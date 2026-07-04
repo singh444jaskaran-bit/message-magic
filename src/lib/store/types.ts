@@ -1,4 +1,10 @@
-import type { Coach, Workshop, Message, NewMessage } from "@/types";
+import type {
+  Category,
+  CategoryKind,
+  Coach,
+  Message,
+  NewMessage,
+} from "@/types";
 
 /**
  * The single seam between the app and its data.
@@ -8,8 +14,7 @@ import type { Coach, Workshop, Message, NewMessage } from "@/types";
  * implements DataStore and swap it in `index.ts`. Zero UI changes.
  *
  * Every method is async on purpose: the real backend (Supabase) is a network
- * call, so the UI already `await`s today. Migration then changes nothing about
- * how components use the store.
+ * call, so the UI already `await`s today.
  */
 export interface DataStore {
   // Coaches
@@ -18,14 +23,21 @@ export interface DataStore {
   renameCoach(id: string, name: string): Promise<Coach>;
   deleteCoach(id: string): Promise<void>;
 
-  // Workshops (each belongs to a coach)
-  listWorkshops(coachId: string): Promise<Workshop[]>;
-  createWorkshop(coachId: string, name: string): Promise<Workshop>;
-  renameWorkshop(id: string, name: string): Promise<Workshop>;
-  deleteWorkshop(id: string): Promise<void>;
+  // Categories (each belongs to a coach; can be a workshop, course, offer, ...)
+  listCategories(coachId: string): Promise<Category[]>;
+  createCategory(
+    coachId: string,
+    name: string,
+    kind: CategoryKind
+  ): Promise<Category>;
+  updateCategory(
+    id: string,
+    patch: { name?: string; kind?: CategoryKind }
+  ): Promise<Category>;
+  deleteCategory(id: string): Promise<void>;
 
-  // Messages (each belongs to a workshop; returned newest-first)
-  listMessages(workshopId: string): Promise<Message[]>;
+  // Messages (each belongs to a category; returned newest-first)
+  listMessages(categoryId: string): Promise<Message[]>;
   createMessage(input: NewMessage): Promise<Message>;
   deleteMessage(id: string): Promise<void>;
 }

@@ -2,8 +2,8 @@ import { Routes, Route } from "react-router-dom";
 
 import AuthPage from "@/pages/AuthPage";
 import CoachPickerPage from "@/pages/CoachPickerPage";
-import WorkshopPickerPage from "@/pages/WorkshopPickerPage";
-import WorkshopPage from "@/pages/WorkshopPage";
+import CategoryPickerPage from "@/pages/CategoryPickerPage";
+import CategoryPage from "@/pages/CategoryPage";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 
 // The router maps URL paths to page components. /login is public; everything
@@ -24,15 +24,15 @@ export default function App() {
         path="/coach/:coachId"
         element={
           <ProtectedRoute>
-            <WorkshopPickerPage />
+            <CategoryPickerPage />
           </ProtectedRoute>
         }
       />
       <Route
-        path="/coach/:coachId/workshop/:workshopId"
+        path="/coach/:coachId/category/:categoryId"
         element={
           <ProtectedRoute>
-            <WorkshopPage />
+            <CategoryPage />
           </ProtectedRoute>
         }
       />

@@ -39,22 +39,24 @@ create table coaches (
   created_at timestamptz not null default now()
 );
 
--- workshops (belong to a coach)
-create table workshops (
+-- categories (belong to a coach; a workshop, course, offer, etc.)
+create table categories (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users on delete cascade,
   coach_id uuid not null references coaches on delete cascade,
   name text not null,
+  kind text not null default 'workshop', -- workshop | course | offer | other
   created_at timestamptz not null default now()
 );
 
--- messages (belong to a workshop)
+-- messages (belong to a category)
 create table messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users on delete cascade,
-  workshop_id uuid not null references workshops on delete cascade,
+  category_id uuid not null references categories on delete cascade,
   text text not null,
   tone text not null,
+  origin text not null default 'composed', -- composed | reference
   zoom_link text,
   payment_link text,
   image_url text,

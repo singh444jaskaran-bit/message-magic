@@ -10,11 +10,18 @@ export interface Coach {
   createdAt: number; // epoch milliseconds (Date.now())
 }
 
-/** A workshop belongs to exactly one coach (e.g. Jaskaran → "Art of Chatting"). */
-export interface Workshop {
+/** What a category represents. Lets messages be about anything, not just workshops. */
+export type CategoryKind = "workshop" | "course" | "offer" | "other";
+
+/**
+ * A category groups related messages under a coach — a workshop, a course, a
+ * special offer, or anything else (e.g. Jaskaran → "Diwali Special Offer").
+ */
+export interface Category {
   id: string;
   coachId: string;
   name: string;
+  kind: CategoryKind;
   createdAt: number;
 }
 
@@ -27,12 +34,18 @@ export type Tone =
   | "celebratory"
   | "professional";
 
-/** A generated/saved message. Belongs to one workshop. */
+/** Where a message came from. */
+export type MessageOrigin =
+  | "composed" // created in the app (typed or AI-generated)
+  | "reference"; // a past message pasted in so the AI can learn from it
+
+/** A generated/saved message. Belongs to one category. */
 export interface Message {
   id: string;
-  workshopId: string;
+  categoryId: string;
   text: string;
   tone: Tone;
+  origin: MessageOrigin;
   zoomLink?: string;
   paymentLink?: string;
   /**
@@ -45,8 +58,7 @@ export interface Message {
 }
 
 /**
- * The input shape when creating a message. `Omit<...>` is a built-in TypeScript
- * utility that copies Message but removes `id` and `createdAt` — because the
- * store assigns those, not the caller. Learn this pattern; you'll use it often.
+ * The input shape when creating a message. `Omit<...>` copies Message but
+ * removes the fields the store assigns itself (`id`, `createdAt`).
  */
 export type NewMessage = Omit<Message, "id" | "createdAt">;

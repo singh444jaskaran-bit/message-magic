@@ -1,31 +1,51 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { BookOpen, ChevronLeft, Plus } from "lucide-react";
+import {
+  BookOpen,
+  ChevronLeft,
+  Folder,
+  GraduationCap,
+  Plus,
+  Tag,
+} from "lucide-react";
 
-import type { Workshop } from "@/types";
+import type { Category, CategoryKind } from "@/types";
 import { store } from "@/lib/store";
 import { useAsync } from "@/hooks/useAsync";
+import { categoryKindLabel } from "@/lib/categories";
 import { Button } from "@/components/ui/button";
 import { EntityCard } from "@/components/EntityCard";
-import { NameFormDialog } from "@/components/NameFormDialog";
+import { CategoryFormDialog } from "@/components/CategoryFormDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
-export default function WorkshopPickerPage() {
+function kindIcon(kind: CategoryKind) {
+  switch (kind) {
+    case "workshop":
+      return <BookOpen className="h-5 w-5" />;
+    case "course":
+      return <GraduationCap className="h-5 w-5" />;
+    case "offer":
+      return <Tag className="h-5 w-5" />;
+    default:
+      return <Folder className="h-5 w-5" />;
+  }
+}
+
+export default function CategoryPickerPage() {
   const { coachId = "" } = useParams();
   const navigate = useNavigate();
 
-  // We load all coaches just to show this coach's name in the header.
   const { data: coaches } = useAsync(() => store.listCoaches(), []);
   const coach = coaches?.find((c) => c.id === coachId);
 
-  const { data: workshops, loading, error, reload } = useAsync(
-    () => store.listWorkshops(coachId),
+  const { data: categories, loading, error, reload } = useAsync(
+    () => store.listCategories(coachId),
     [coachId]
   );
 
   const [addOpen, setAddOpen] = useState(false);
-  const [editing, setEditing] = useState<Workshop | null>(null);
-  const [deleting, setDeleting] = useState<Workshop | null>(null);
+  const [editing, setEditing] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState<Category | null>(null);
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-3xl px-4 py-10">
@@ -40,69 +60,72 @@ export default function WorkshopPickerPage() {
           <h1 className="text-2xl font-bold tracking-tight">
             {coach ? coach.name : "Coach"}
           </h1>
-          <p className="text-sm text-muted-foreground">Pick a workshop.</p>
+          <p className="text-sm text-muted-foreground">
+            Pick a category — a workshop, course, offer, or anything else.
+          </p>
         </div>
         <Button className="gap-2" onClick={() => setAddOpen(true)}>
-          <Plus className="h-4 w-4" /> Add workshop
+          <Plus className="h-4 w-4" /> Add category
         </Button>
       </header>
 
       {loading && <p className="text-sm text-muted-foreground">Loading...</p>}
       {error && (
         <p className="text-sm text-destructive">
-          Couldn't load workshops: {error.message}
+          Couldn't load categories: {error.message}
         </p>
       )}
 
-      {workshops && workshops.length === 0 && (
+      {categories && categories.length === 0 && (
         <div className="rounded-xl border border-dashed p-10 text-center">
-          <p className="text-muted-foreground">No workshops yet.</p>
+          <p className="text-muted-foreground">
+            No categories yet. Add a workshop, course, or special offer.
+          </p>
           <Button className="mt-4 gap-2" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4" /> Add your first workshop
+            <Plus className="h-4 w-4" /> Add your first category
           </Button>
         </div>
       )}
 
-      {workshops && workshops.length > 0 && (
+      {categories && categories.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
-          {workshops.map((workshop) => (
+          {categories.map((category) => (
             <EntityCard
-              key={workshop.id}
-              title={workshop.name}
-              icon={<BookOpen className="h-5 w-5" />}
+              key={category.id}
+              title={category.name}
+              subtitle={categoryKindLabel(category.kind)}
+              icon={kindIcon(category.kind)}
               onOpen={() =>
-                navigate(`/coach/${coachId}/workshop/${workshop.id}`)
+                navigate(`/coach/${coachId}/category/${category.id}`)
               }
-              onEdit={() => setEditing(workshop)}
-              onDelete={() => setDeleting(workshop)}
+              onEdit={() => setEditing(category)}
+              onDelete={() => setDeleting(category)}
             />
           ))}
         </div>
       )}
 
-      <NameFormDialog
+      <CategoryFormDialog
         open={addOpen}
         onOpenChange={setAddOpen}
-        title="Add workshop"
-        label="Workshop name"
-        placeholder="e.g. Weekend Bootcamp"
-        submitLabel="Add workshop"
-        onSubmit={async (name) => {
-          await store.createWorkshop(coachId, name);
+        title="Add category"
+        submitLabel="Add category"
+        onSubmit={async (name, kind) => {
+          await store.createCategory(coachId, name, kind);
           reload();
         }}
       />
 
-      <NameFormDialog
+      <CategoryFormDialog
         open={editing !== null}
         onOpenChange={(open) => !open && setEditing(null)}
-        title="Rename workshop"
-        label="Workshop name"
-        initialValue={editing?.name}
+        title="Edit category"
         submitLabel="Save"
-        onSubmit={async (name) => {
+        initialName={editing?.name}
+        initialKind={editing?.kind}
+        onSubmit={async (name, kind) => {
           if (editing) {
-            await store.renameWorkshop(editing.id, name);
+            await store.updateCategory(editing.id, { name, kind });
             reload();
           }
         }}
@@ -111,11 +134,11 @@ export default function WorkshopPickerPage() {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title={`Delete ${deleting?.name ?? "workshop"}?`}
+        title={`Delete ${deleting?.name ?? "category"}?`}
         description="This also deletes its saved messages. This can't be undone."
         onConfirm={async () => {
           if (deleting) {
-            await store.deleteWorkshop(deleting.id);
+            await store.deleteCategory(deleting.id);
             reload();
           }
         }}

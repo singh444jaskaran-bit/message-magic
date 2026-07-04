@@ -1,15 +1,24 @@
-import type { Coach, Workshop, Message, NewMessage } from "@/types";
+import type {
+  Category,
+  CategoryKind,
+  Coach,
+  Message,
+  NewMessage,
+} from "@/types";
 import type { DataStore } from "./types";
-import { seedCoaches, seedWorkshopNames } from "./seed";
+import { seedCategories, seedCoaches } from "./seed";
 
 // localStorage keys, namespaced with "mm:" so they never clash with anything
 // else on the domain.
 const KEYS = {
   coaches: "mm:coaches",
-  workshops: "mm:workshops",
+  categories: "mm:categories",
   messages: "mm:messages",
   seeded: "mm:seeded",
 } as const;
+
+// v1 of the app called categories "workshops". We migrate that data on load.
+const LEGACY_WORKSHOPS_KEY = "mm:workshops";
 
 // --- low-level helpers -----------------------------------------------------
 
@@ -19,7 +28,6 @@ function read<T>(key: string): T[] {
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T[]) : [];
   } catch {
-    // Corrupt JSON, or localStorage unavailable (private mode / SSR).
     return [];
   }
 }
@@ -36,20 +44,72 @@ function now(): number {
   return Date.now();
 }
 
-/** Validate a name at the boundary: trim it and reject empties loudly. */
 function requireName(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) throw new Error("Name cannot be empty.");
   return trimmed;
 }
 
-// --- one-time seeding ------------------------------------------------------
+// --- migration (v1 "workshops" -> v2 "categories") -------------------------
 
 /**
- * Populate the default coaches and workshops the first time the app runs.
- * Guarded by the "mm:seeded" flag so we never overwrite the user's later
- * edits (e.g. if they delete a coach, it stays deleted across reloads).
+ * v1 stored categories under "mm:workshops" and each message had a
+ * `workshopId`. v2 stores "mm:categories" (with a `kind`) and each message has
+ * a `categoryId` + `origin`. This carries old data forward so nothing is lost.
+ * It runs at most once — afterwards the legacy key is gone.
  */
+function migrateLegacyData(): void {
+  const legacy = localStorage.getItem(LEGACY_WORKSHOPS_KEY);
+  if (!legacy) return;
+
+  // If categories already exist, the legacy key is just stale — drop it.
+  if (localStorage.getItem(KEYS.categories)) {
+    localStorage.removeItem(LEGACY_WORKSHOPS_KEY);
+    return;
+  }
+
+  try {
+    const oldWorkshops = JSON.parse(legacy) as {
+      id: string;
+      coachId: string;
+      name: string;
+      createdAt: number;
+    }[];
+
+    const categories: Category[] = oldWorkshops.map((w) => ({
+      id: w.id,
+      coachId: w.coachId,
+      name: w.name,
+      kind: "workshop", // old workshops become workshop-kind categories
+      createdAt: w.createdAt,
+    }));
+    write(KEYS.categories, categories);
+
+    // Rename each message's workshopId -> categoryId and add an origin.
+    const oldMessages = read<Record<string, unknown>>(KEYS.messages);
+    const migratedMessages = oldMessages.map((m) => {
+      const { workshopId, categoryId, origin, ...rest } = m as {
+        workshopId?: string;
+        categoryId?: string;
+        origin?: string;
+      };
+      return {
+        ...rest,
+        categoryId: categoryId ?? workshopId,
+        origin: origin ?? "composed",
+      };
+    });
+    write(KEYS.messages, migratedMessages as Message[]);
+
+    localStorage.removeItem(LEGACY_WORKSHOPS_KEY);
+  } catch {
+    // If anything goes wrong, leave the legacy data untouched rather than
+    // risk destroying it.
+  }
+}
+
+// --- one-time seeding ------------------------------------------------------
+
 function ensureSeeded(): void {
   if (localStorage.getItem(KEYS.seeded)) return;
 
@@ -59,19 +119,26 @@ function ensureSeeded(): void {
     createdAt: now(),
   }));
 
-  const workshops: Workshop[] = coaches.flatMap((coach) =>
-    seedWorkshopNames.map((name) => ({
+  const categories: Category[] = coaches.flatMap((coach) =>
+    seedCategories.map((seed) => ({
       id: newId(),
       coachId: coach.id,
-      name,
+      name: seed.name,
+      kind: seed.kind,
       createdAt: now(),
     }))
   );
 
   write(KEYS.coaches, coaches);
-  write(KEYS.workshops, workshops);
+  write(KEYS.categories, categories);
   write<Message>(KEYS.messages, []);
   localStorage.setItem(KEYS.seeded, "true");
+}
+
+/** Run migration then seeding. Cheap and idempotent — safe to call often. */
+function ensureReady(): void {
+  migrateLegacyData();
+  ensureSeeded();
 }
 
 // --- the localStorage-backed implementation of DataStore -------------------
@@ -79,12 +146,12 @@ function ensureSeeded(): void {
 export const localStore: DataStore = {
   // Coaches -----------------------------------------------------------------
   async listCoaches() {
-    ensureSeeded();
+    ensureReady();
     return read<Coach>(KEYS.coaches).sort((a, b) => a.createdAt - b.createdAt);
   },
 
   async createCoach(name) {
-    ensureSeeded();
+    ensureReady();
     const coach: Coach = { id: newId(), name: requireName(name), createdAt: now() };
     write(KEYS.coaches, [...read<Coach>(KEYS.coaches), coach]);
     return coach;
@@ -101,60 +168,69 @@ export const localStore: DataStore = {
   },
 
   async deleteCoach(id) {
-    // Cascade delete: remove the coach, its workshops, and their messages, so
-    // we never leave orphaned rows pointing at a coach that no longer exists.
-    const workshops = read<Workshop>(KEYS.workshops);
-    const deletedWorkshopIds = new Set(
-      workshops.filter((w) => w.coachId === id).map((w) => w.id)
+    // Cascade delete: the coach, its categories, and their messages.
+    const categories = read<Category>(KEYS.categories);
+    const deletedCategoryIds = new Set(
+      categories.filter((c) => c.coachId === id).map((c) => c.id)
     );
 
     write(KEYS.coaches, read<Coach>(KEYS.coaches).filter((c) => c.id !== id));
-    write(KEYS.workshops, workshops.filter((w) => w.coachId !== id));
+    write(KEYS.categories, categories.filter((c) => c.coachId !== id));
     write(
       KEYS.messages,
-      read<Message>(KEYS.messages).filter((m) => !deletedWorkshopIds.has(m.workshopId))
+      read<Message>(KEYS.messages).filter(
+        (m) => !deletedCategoryIds.has(m.categoryId)
+      )
     );
   },
 
-  // Workshops ---------------------------------------------------------------
-  async listWorkshops(coachId) {
-    ensureSeeded();
-    return read<Workshop>(KEYS.workshops)
-      .filter((w) => w.coachId === coachId)
+  // Categories --------------------------------------------------------------
+  async listCategories(coachId) {
+    ensureReady();
+    return read<Category>(KEYS.categories)
+      .filter((c) => c.coachId === coachId)
       .sort((a, b) => a.createdAt - b.createdAt);
   },
 
-  async createWorkshop(coachId, name) {
-    const workshop: Workshop = {
+  async createCategory(coachId, name, kind) {
+    ensureReady();
+    const category: Category = {
       id: newId(),
       coachId,
       name: requireName(name),
+      kind,
       createdAt: now(),
     };
-    write(KEYS.workshops, [...read<Workshop>(KEYS.workshops), workshop]);
-    return workshop;
+    write(KEYS.categories, [...read<Category>(KEYS.categories), category]);
+    return category;
   },
 
-  async renameWorkshop(id, name) {
-    const next = read<Workshop>(KEYS.workshops).map((w) =>
-      w.id === id ? { ...w, name: requireName(name) } : w
+  async updateCategory(id, patch) {
+    const next = read<Category>(KEYS.categories).map((c) =>
+      c.id === id
+        ? {
+            ...c,
+            ...(patch.name !== undefined ? { name: requireName(patch.name) } : {}),
+            ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+          }
+        : c
     );
-    write(KEYS.workshops, next);
-    const updated = next.find((w) => w.id === id);
-    if (!updated) throw new Error("Workshop not found.");
+    write(KEYS.categories, next);
+    const updated = next.find((c) => c.id === id);
+    if (!updated) throw new Error("Category not found.");
     return updated;
   },
 
-  async deleteWorkshop(id) {
-    // Cascade delete this workshop's messages too.
-    write(KEYS.workshops, read<Workshop>(KEYS.workshops).filter((w) => w.id !== id));
-    write(KEYS.messages, read<Message>(KEYS.messages).filter((m) => m.workshopId !== id));
+  async deleteCategory(id) {
+    write(KEYS.categories, read<Category>(KEYS.categories).filter((c) => c.id !== id));
+    write(KEYS.messages, read<Message>(KEYS.messages).filter((m) => m.categoryId !== id));
   },
 
   // Messages ----------------------------------------------------------------
-  async listMessages(workshopId) {
+  async listMessages(categoryId) {
+    ensureReady();
     return read<Message>(KEYS.messages)
-      .filter((m) => m.workshopId === workshopId)
+      .filter((m) => m.categoryId === categoryId)
       .sort((a, b) => b.createdAt - a.createdAt); // newest first
   },
 

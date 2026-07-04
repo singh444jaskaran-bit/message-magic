@@ -15,9 +15,17 @@ interface GenerateRequestBody {
   brief?: string;
   tone?: string;
   coachName?: string;
-  workshopName?: string;
+  categoryName?: string;
+  categoryKind?: string;
   examples?: string[];
 }
+
+const KIND_LABEL: Record<string, string> = {
+  workshop: "workshop",
+  course: "course",
+  offer: "special offer / promotion",
+  other: "topic",
+};
 
 interface TranscribeRequestBody {
   audioBase64?: string;
@@ -58,11 +66,14 @@ function buildSystemPrompt(): string {
 }
 
 function buildUserPrompt(body: GenerateRequestBody): string {
-  const { brief, tone, coachName, workshopName, examples } = body;
+  const { brief, tone, coachName, categoryName, categoryKind, examples } = body;
+  const kindLabel = KIND_LABEL[categoryKind || "other"] || "topic";
   const lines: string[] = [];
 
   lines.push(`Coach sending this message: ${coachName || "a coach"}`);
-  lines.push(`Workshop / program: ${workshopName || "a workshop"}`);
+  lines.push(
+    `This message is for a ${kindLabel} called "${categoryName || "a program"}".`
+  );
   lines.push(
     `Desired tone: ${tone || "warm"} (${TONE_GUIDANCE[tone || ""] || "natural and friendly"}).`
   );
@@ -73,7 +84,7 @@ function buildUserPrompt(body: GenerateRequestBody): string {
   if (examples && examples.length > 0) {
     lines.push("");
     lines.push(
-      "Previous messages from THIS exact section — match their voice and style:"
+      "Previous messages from THIS exact category — match their voice and style:"
     );
     examples.slice(0, 5).forEach((example, index) => {
       lines.push(`--- Example ${index + 1} ---`);
@@ -88,8 +99,8 @@ function buildUserPrompt(body: GenerateRequestBody): string {
 
 function mockMessage(body: GenerateRequestBody): string {
   const topic = body.brief?.trim() || "checking in with you";
-  const place = body.workshopName || "the session";
-  return `Hi *there*! 🌸\n\nJust a quick note about ${topic}. We'd *love* to see you at *${place}* — it's going to be really special.\n\nLet me know if you have any questions! 💛`;
+  const place = body.categoryName || "this one";
+  return `Hi *there*! 🌸\n\nJust a quick note about ${topic}. We'd *love* to have you join *${place}* — it's going to be really special.\n\nLet me know if you have any questions! 💛`;
 }
 
 /** Pull the text out of a Gemini generateContent response. */

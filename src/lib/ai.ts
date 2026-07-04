@@ -10,8 +10,10 @@ export interface GenerateInput {
   brief: string;
   tone: Tone;
   coachName: string;
-  workshopName: string;
-  /** Previous messages from this section, used as style examples. */
+  categoryName: string;
+  /** e.g. "workshop" | "course" | "offer" | "other" — gives the AI context. */
+  categoryKind: string;
+  /** Previous messages from this category, used as style examples. */
   examples: string[];
 }
 

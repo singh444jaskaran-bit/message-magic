@@ -47,9 +47,10 @@ interface ComposerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   coachName: string;
-  workshopName: string;
+  categoryName: string;
+  categoryKind: string;
   examples: string[];
-  /** Pre-filled from the last message in this section that carried each link. */
+  /** Pre-filled from the last message in this category that carried each link. */
   lastZoomLink: string;
   lastPaymentLink: string;
   onSave: (payload: ComposerSavePayload) => Promise<void>;
@@ -65,7 +66,8 @@ export function ComposerDialog({
   open,
   onOpenChange,
   coachName,
-  workshopName,
+  categoryName,
+  categoryKind,
   examples,
   lastZoomLink,
   lastPaymentLink,
@@ -124,7 +126,8 @@ export function ComposerDialog({
         brief: brief.trim(),
         tone,
         coachName,
-        workshopName,
+        categoryName,
+        categoryKind,
         examples,
       });
       setResult(res.text);

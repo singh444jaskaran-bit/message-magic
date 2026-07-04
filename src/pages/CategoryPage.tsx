@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  BookText,
   Check,
   ChevronLeft,
   Copy,
@@ -13,27 +14,29 @@ import {
 import { store } from "@/lib/store";
 import { useAsync } from "@/hooks/useAsync";
 import { TONES } from "@/lib/tones";
+import { categoryKindLabel } from "@/lib/categories";
 import { shareMessage } from "@/lib/share";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ComposerDialog } from "@/components/ComposerDialog";
+import { ReferenceDialog } from "@/components/ReferenceDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
-export default function WorkshopPage() {
-  const { coachId = "", workshopId = "" } = useParams();
+export default function CategoryPage() {
+  const { coachId = "", categoryId = "" } = useParams();
 
   const { data: coaches } = useAsync(() => store.listCoaches(), []);
-  const { data: workshops } = useAsync(
-    () => store.listWorkshops(coachId),
+  const { data: categories } = useAsync(
+    () => store.listCategories(coachId),
     [coachId]
   );
   const coach = coaches?.find((c) => c.id === coachId);
-  const workshop = workshops?.find((w) => w.id === workshopId);
+  const category = categories?.find((c) => c.id === categoryId);
 
   const { data: messages, loading, error, reload } = useAsync(
-    () => store.listMessages(workshopId),
-    [workshopId]
+    () => store.listMessages(categoryId),
+    [categoryId]
   );
 
   // "Last used" links: messages are newest-first, so the first match wins.
@@ -42,6 +45,7 @@ export default function WorkshopPage() {
     messages?.find((m) => m.paymentLink)?.paymentLink ?? "";
 
   const [composeOpen, setComposeOpen] = useState(false);
+  const [referenceOpen, setReferenceOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<{ id: string; text: string } | null>(
@@ -91,20 +95,36 @@ export default function WorkshopPage() {
     <main className="mx-auto min-h-screen w-full max-w-2xl px-4 py-10">
       <Button variant="ghost" size="sm" className="-ml-2 mb-4 gap-1" asChild>
         <Link to={`/coach/${coachId}`}>
-          <ChevronLeft className="h-4 w-4" /> Workshops
+          <ChevronLeft className="h-4 w-4" /> Categories
         </Link>
       </Button>
 
       <header className="mb-6 flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-muted-foreground">{coach?.name}</p>
-          <h1 className="text-2xl font-bold tracking-tight">
-            {workshop ? workshop.name : "Workshop"}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">
+              {category ? category.name : "Category"}
+            </h1>
+            {category && (
+              <Badge variant="secondary">
+                {categoryKindLabel(category.kind)}
+              </Badge>
+            )}
+          </div>
         </div>
-        <Button className="gap-2" onClick={() => setComposeOpen(true)}>
-          <Plus className="h-4 w-4" /> New message
-        </Button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button
+            variant="outline"
+            className="gap-2"
+            onClick={() => setReferenceOpen(true)}
+          >
+            <BookText className="h-4 w-4" /> Add past message
+          </Button>
+          <Button className="gap-2" onClick={() => setComposeOpen(true)}>
+            <Plus className="h-4 w-4" /> New message
+          </Button>
+        </div>
       </header>
 
       {loading && <p className="text-sm text-muted-foreground">Loading...</p>}
@@ -118,7 +138,8 @@ export default function WorkshopPage() {
         <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
           <MessageSquare className="mx-auto mb-2 h-6 w-6 opacity-60" />
           No messages yet. Click <span className="font-medium">New message</span>{" "}
-          to generate one with AI.
+          to generate one, or <span className="font-medium">Add past message</span>{" "}
+          to teach the AI your voice.
         </div>
       )}
 
@@ -131,9 +152,14 @@ export default function WorkshopPage() {
                 <Card>
                   <CardContent className="p-4">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <Badge variant="secondary">
-                        {tone?.label ?? message.tone}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="secondary">
+                          {tone?.label ?? message.tone}
+                        </Badge>
+                        {message.origin === "reference" && (
+                          <Badge variant="outline">Reference</Badge>
+                        )}
+                      </div>
                       <span className="text-xs text-muted-foreground">
                         {new Date(message.createdAt).toLocaleString()}
                       </span>
@@ -208,18 +234,34 @@ export default function WorkshopPage() {
         open={composeOpen}
         onOpenChange={setComposeOpen}
         coachName={coach?.name ?? ""}
-        workshopName={workshop?.name ?? ""}
+        categoryName={category?.name ?? ""}
+        categoryKind={category?.kind ?? "other"}
         examples={(messages ?? []).map((m) => m.text)}
         lastZoomLink={lastZoomLink}
         lastPaymentLink={lastPaymentLink}
         onSave={async ({ text, tone, zoomLink, paymentLink, imageUrl }) => {
           await store.createMessage({
-            workshopId,
+            categoryId,
             text,
             tone,
+            origin: "composed",
             zoomLink,
             paymentLink,
             imageUrl,
+          });
+          reload();
+        }}
+      />
+
+      <ReferenceDialog
+        open={referenceOpen}
+        onOpenChange={setReferenceOpen}
+        onSave={async (text, tone) => {
+          await store.createMessage({
+            categoryId,
+            text,
+            tone,
+            origin: "reference",
           });
           reload();
         }}

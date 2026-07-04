@@ -1,10 +1,11 @@
 # Message Magic
 
-AI-crafted, WhatsApp-ready messages for coaching workshops. Describe what you
-want to say (by typing **or speaking**), pick a tone, and get a polished message
-— bolded with `*asterisks*` for WhatsApp, with optional Zoom / payment links and
-an image to share it as a caption. Messages are organized by **coach** and
-**workshop**, and the AI learns from the previous messages saved in each section.
+AI-crafted, WhatsApp-ready messages for coaches. Describe what you want to say
+(by typing **or speaking**), pick a tone, and get a polished message — bolded
+with `*asterisks*` for WhatsApp, with optional Zoom / payment links and an image
+to share it as a caption. Messages are organized by **coach** and **category**
+(a workshop, course, special offer, or anything else), and the AI learns from
+the messages you save or paste into each one.
 
 Built to be **Lovable-native** (Vite + React + TypeScript + Tailwind +
 shadcn/ui), so it imports into [Lovable](https://lovable.dev) with no rewrite.
@@ -14,8 +15,9 @@ Auth, database, storage, and the secure Gemini calls move onto Lovable Cloud
 ## Features
 
 - ✍️ **AI generation** (Google Gemini) with WhatsApp `*bold*` formatting and tone control
-- 🧠 **Learns your voice** — feeds the section's saved messages back to the AI as examples
-- 👥 **Coaches & workshops** — editable, each with its own message history
+- 🧠 **Learns your voice** — feeds each category's saved messages back to the AI as examples
+- 🗂️ **Coaches & categories** — organize by workshop, course, special offer, or anything; the kind guides the AI
+- 📌 **Add past messages** — paste messages you've sent before so the AI mirrors your real voice
 - 🔗 **Zoom / payment links** — pre-filled from last time, appended as a tidy footer
 - 🖼️ **Image captions** — attach an image and share the message as its caption
 - 🎤 **Voice transcription** — dictate the brief; Gemini transcribes it
@@ -65,7 +67,8 @@ src/
   components/
     ui/                shadcn primitives (button, card, dialog, ...)
     ComposerDialog     the AI composer (brief, tone, links, image, voice)
-    EntityCard, NameFormDialog, ConfirmDialog, ProtectedRoute
+    ReferenceDialog    paste past messages for the AI to learn from
+    CategoryFormDialog, EntityCard, ConfirmDialog, ProtectedRoute
   context/AuthContext  current-user context (useAuth)
   hooks/               useAsync (data fetching), useRecorder (mic)
   lib/
@@ -76,7 +79,7 @@ src/
     share.ts           Web Share API + desktop fallback
     message.ts         compose body + link footer
     tones.ts, utils.ts
-  pages/               AuthPage, CoachPickerPage, WorkshopPickerPage, WorkshopPage
+  pages/               AuthPage, CoachPickerPage, CategoryPickerPage, CategoryPage
 vite-plugins/
   gemini-proxy.ts      dev-only secure Gemini proxy
 ```
@@ -92,7 +95,7 @@ and a documented one-line swap to Supabase later. That's what makes the
 
 - [x] Scaffold (Vite + React + TS + Tailwind + shadcn/ui)
 - [x] Data model & local storage (the `store` seam)
-- [x] Navigation & screens (coaches → workshops → messages)
+- [x] Navigation & screens (coaches → categories → messages)
 - [x] AI generation (secure Gemini proxy, WhatsApp formatting, tone, few-shot)
 - [x] Zoom / payment links with smart reuse
 - [x] Images as captions (resize + Web Share)
